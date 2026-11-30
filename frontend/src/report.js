@@ -15,7 +15,8 @@ function sourceLink(value) {
 }
 
 export function isRenderableReport(report) {
-  if (!object(report) || !Number.isInteger(report.risk_score) || report.risk_score < 1 || report.risk_score > 10 ||
+  // Reports saved before Nov 30 2026 also carry a 1-10 risk_score; it is no longer shown or checked.
+  if (!object(report) ||
       !['summary', 'legal_scope', 'disclaimer'].every(key => text(report[key])) ||
       !Array.isArray(report.cards) || !Array.isArray(report.legal_sources)) return false
 

@@ -13,7 +13,7 @@ from analyzer import (
 
 
 def sample_output(kind="lease", *, quote="押金由出租人决定是否退还。"):
-    return {"contract_type": kind, "risk_score": 7, "summary": "押金条款需要核实。", "cards": [
+    return {"contract_type": kind, "summary": "押金条款需要核实。", "cards": [
         {"title": "押金扣减", "category": "risk", "checklist_item": 1 if kind == "lease" else None, "clause_text": quote, "risk_level": "high",
          "explanation": "应核实扣减条件与依据。", "legal_basis": ["住房租赁条例-10"], "suggestion": "签前确认退还时间与扣减条件。"}
     ]}
@@ -60,13 +60,18 @@ def test_json_and_code_fence_parse_to_the_same_schema():
 
 
 @pytest.mark.parametrize("change", [
-    {"risk_score": 11}, {"risk_score": True}, {"risk_score": "7"},
     {"summary": " "}, {"cards": [{"risk_level": "urgent"}]}, {"invented": "field"},
     {"cards": sample_output()["cards"] * (MAX_CARDS + 1)},
 ])
 def test_schema_rejects_missing_invalid_and_extra_fields(change):
     with pytest.raises(ValidationError):
         parse_analysis(json.dumps(sample_output() | change))
+
+
+@pytest.mark.parametrize("score", [7, 11, "7"])
+def test_a_retired_risk_score_in_model_output_is_ignored(score):
+    # Reports dropped the 1-10 score; output that still carries one parses to the same analysis.
+    assert parse_analysis(json.dumps(sample_output() | {"risk_score": score})) == parse_analysis(json.dumps(sample_output()))
 
 
 @pytest.mark.parametrize("raw", [None, "", "not json", "[]"])
@@ -152,7 +157,7 @@ def test_invalid_json_is_corrected_once():
     assert "未通过校验" in calls[1]["messages"][-1]["content"]
 
 
-@pytest.mark.parametrize("output,finish", [("{}", "stop"), (None, "stop"), ('{"contract_type": "lease", "risk_score": 7, "summary": "押金', "length")])
+@pytest.mark.parametrize("output,finish", [("{}", "stop"), (None, "stop"), ('{"contract_type": "lease", "summary": "押金', "length")])
 def test_two_invalid_responses_stop_without_a_third_call(output, finish):
     client, calls = stub_client([(output, finish), (output, finish)])
     with pytest.raises(AnalysisOutputError):

@@ -36,7 +36,7 @@ const retrievalResult = {
     { id: 24, name_zh: '法定披露（含铅油漆）', name_en: 'Required disclosures (lead paint)', tier: 'common', absent_means: 'missing', status: 'absent', hits: [] },
   ],
 };
-const analysisResult = { risk_score: 3, summary: 'ORIGINAL_SUMMARY', grounding: { cards_dropped: 2, truncated: true, cards_capped: 4 },
+const analysisResult = { summary: 'ORIGINAL_SUMMARY', grounding: { cards_dropped: 2, truncated: true, cards_capped: 4 },
   cards: [{ title: 'Synthetic risk', clause_text: 'Original contract clause.', risk_level: 'medium', explanation: 'Synthetic explanation',
     suggestion: 'Synthetic suggestion', verified: true, legal_basis: ['law1'] },
     { title: 'Synthetic missing term', category: 'missing', checklist_item: 18, checklist_name: 'No notice before entry', tier: 'universal',
@@ -44,13 +44,16 @@ const analysisResult = { risk_score: 3, summary: 'ORIGINAL_SUMMARY', grounding: 
   legal_sources: [{ id: 'law1', law: 'Synthetic law', article: 'Section 1', text: '<script>window.reportInjected = true</script>',
     source_url: 'https://www.ilga.gov/', checked_on: '2026-10-30', authority_level: 'state', applicability: 'Synthetic condition' }],
   legal_scope: 'Synthetic scope', disclaimer: 'Synthetic disclaimer' };
+// Carries the retired risk_score, as reports saved before Nov 30 2026 do: it must still render, without a score.
 const perItemResult = { ...analysisResult, risk_score: 7, summary: 'PER_ITEM_SUMMARY',
   grounding: { pipeline: 'per_item', item_verdicts: { 4: 'problem', 5: 'no_problem', 18: 'missing', 23: 'failed' }, items_failed: [23], calls: 4 },
-  cards: [{ title: 'Late fee base differs', category: 'conflict', checklist_item: 4, checklist_name: 'Late fees', tier: 'common',
+  cards: [{ title: 'Portal fee', category: 'risk', checklist_item: 5, tier: 'universal', clause_text: 'A $10 portal fee applies.', risk_level: 'low',
+    explanation: 'Extra monthly fee.', suggestion: 'Ask to waive it.', verified: true, legal_basis: [] },
+    { title: 'Late fee base differs', category: 'conflict', checklist_item: 4, checklist_name: 'Late fees', tier: 'common',
     clause_text: 'A late fee of 5% of the entire balance.', risk_level: 'high', explanation: 'Clause says balance; provision says monthly rent.',
     suggestion: 'Ask Tenant Union.', verified: true, legal_basis: ['law1'], also_items: [29], pages: [1, 2] }] };
 const malformedReports = {
-  missing: undefined, null: null, cards: { ...analysisResult, cards: {} }, score: { ...analysisResult, risk_score: '3' },
+  missing: undefined, null: null, cards: { ...analysisResult, cards: {} },
   summary: { ...analysisResult, summary: { text: 'wrong type' } },
   card: { ...analysisResult, cards: [null] },
   basis: { ...analysisResult, cards: [{ ...analysisResult.cards[0], legal_basis: null }] },
@@ -376,7 +379,8 @@ try {
   if (analysisRequests.at(-1).output_language !== 'en') throw new Error('Analysis did not request the English interface language');
   if (analysisRequests.at(-1).pipeline !== 'single') throw new Error('Analysis did not default to the single-pass pipeline');
   if (!(await evaluate('document.querySelector(".risk-card.category-missing .quote-status")?.textContent.includes("The lease does not state this.") && !document.querySelector(".risk-card.category-missing .clause-quote")'))) throw new Error('Missing-term card rendered incorrectly');
-  if (await evaluate('[...document.querySelectorAll(".risk-group-heading")].map(h => h.firstChild.textContent).join("|")') !== 'Every tenant meets these|Outside the checklist') throw new Error('Cards not grouped by how often tenants meet them');
+  if (await evaluate('[...document.querySelectorAll(".risk-group-heading")].map(h => h.firstChild.textContent).join("|")') !== 'Risk|Missing') throw new Error('Cards not grouped by category');
+  if (await evaluate('Boolean(document.querySelector(".score-tile")) || document.body.textContent.includes("Risk indicator")')) throw new Error('Retired risk score still shown');
   if (await evaluate('document.querySelector(".risk-card.category-missing .checklist-label")?.textContent') !== 'Checklist item 18 · No notice before entry') throw new Error('Checklist label missing');
   if (!(await evaluate('document.querySelector(".dropped-note")?.textContent.startsWith("2 card(s) failed checks")'))) throw new Error('Dropped-card note missing');
   if (!(await evaluate('[...document.querySelectorAll(".dropped-note")].some(n => n.textContent.startsWith("The model\'s output ran too long"))'))) throw new Error('Truncation note missing');
@@ -403,6 +407,8 @@ try {
   await until('document.querySelector(".report-summary")?.textContent.includes("PER_ITEM_SUMMARY")');
   if (analysisRequests.at(-1).pipeline !== 'per_item') throw new Error('Per-item pipeline not requested');
   if (!(await evaluate('document.querySelector(".risk-card.category-conflict .risk-badge")?.textContent === "Differs from the cited law"'))) throw new Error('Conflict label missing');
+  if (await evaluate('[...document.querySelectorAll(".risk-group-heading")].map(h => h.firstChild.textContent).join("|")') !== 'Differs from the cited law|Risk' ||
+      !(await evaluate('document.querySelector(".risk-card").classList.contains("category-conflict")'))) throw new Error('Conflict cards not listed before risks');
   if (!(await evaluate('document.querySelector(".risk-card.category-conflict .checklist-label")?.textContent === "Checklist item 4 · Late fees · also item 29 · p. 1–2"'))) throw new Error('Per-item card details missing');
   if (!(await evaluate('[...document.querySelectorAll(".dropped-note")].some(n => n.textContent.includes("Item(s) 23 could not be checked"))'))) throw new Error('Unchecked item note missing');
   if (!(await evaluate('document.body.textContent.includes("3 items judged by the model in 4 calls")'))) throw new Error('Per-item run note missing');

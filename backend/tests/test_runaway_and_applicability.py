@@ -90,7 +90,7 @@ def test_overlong_summary_is_trimmed_not_fatal():
     assert len(trimmed) <= 2000 and trimmed.endswith(".")
 
     def create(**kwargs):
-        reply = {"contract_type": "lease", "risk_score": 5, "summary": "这份租约" + "费用很多。" * 500, "cards": []}
+        reply = {"contract_type": "lease", "summary": "这份租约" + "费用很多。" * 500, "cards": []}
         return SimpleNamespace(usage=None, choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=json.dumps(reply, ensure_ascii=False)))])
     long_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     result = analyze_contract(LEASE, long_client, jurisdiction="us_il_urbana")

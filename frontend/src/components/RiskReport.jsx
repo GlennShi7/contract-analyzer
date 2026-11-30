@@ -10,12 +10,16 @@ const riskLabels = { high: '高风险', medium: '中风险', low: '低风险' }
 const lawLevels = { national: '国家法律', municipal: 'Urbana 市条例', state: '伊利诺伊州法', federal: '美国联邦法' }
 // "illegal" is the label reports used before Nov 2026 for the same finding.
 const categoryLabels = { conflict: '与条文不一致', illegal: '与条文不一致', risk: '风险', verify: '待核实', missing: '缺失' }
-// Problems every tenant meets come first; the backend already sorts cards in this order.
-const tierGroups = [['universal', '每个人都会碰上'], ['common', '常见情况'], ['rare', '少见情况'], [null, '清单之外']]
+// Clauses that differ from a cited provision come first, then risks, then points to check, then missing terms.
+// Reports saved before this order (grouped by how often tenants meet a problem) are regrouped the same way.
+const categoryOrder = ['conflict', 'risk', 'verify', 'missing']
+const levelRank = { high: 0, medium: 1, low: 2 }
 
 function groupCards(cards) {
-  if (!cards.some(card => card.tier)) return [[null, null, cards]]
-  return tierGroups.map(([tier, label]) => [tier, label, cards.filter(card => (card.tier || null) === tier)]).filter(([, , items]) => items.length)
+  const categoryOf = card => card.category === 'illegal' ? 'conflict' : card.category || 'risk'
+  return categoryOrder.map(category => [category, categoryLabels[category], cards
+    .filter(card => categoryOf(card) === category)
+    .sort((a, b) => (levelRank[a.risk_level] ?? 3) - (levelRank[b.risk_level] ?? 3))]).filter(([, , items]) => items.length)
 }
 
 function RiskReport({ docId }) {
@@ -117,23 +121,20 @@ function RiskReport({ docId }) {
       {report && (
         <section aria-label={t("合同风险报告")}>
           <div className="report-header">
-            <div className="score-tile" aria-label={t("风险提示评分：{score}/10", { score: report.risk_score })}>
-              <h3>{t("风险提示评分")}</h3><p className="score-value">{report.risk_score}<span>/ 10</span></p><small>{t("提示性评分，不是法律结论")}</small>
-            </div>
             <div className="report-summary"><h2>{t("这份合同，需要关注什么？")}</h2><p className="content-language-note">{t(replayDemo ? "报告、回答和引用原文保留原有语言。" : "报告和回答使用生成时的界面语言；引用的合同原文保持原文语言。")}</p><p>{report.summary}</p>
               {report.grounding?.cards_dropped > 0 && <p className="dropped-note"><Icon name="info" size={13} />{t("有 {count} 张卡片没通过检查（格式不对，或引用的原文在合同里找不到），已去掉；这些清单项请自己对照合同核实。", { count: report.grounding.cards_dropped })}</p>}
               {report.grounding?.truncated && <p className="dropped-note"><Icon name="info" size={13} />{t("模型输出太长，中途被截断；报告保留了截断前写完整的卡片，后面的清单项可能没检查到，请对照清单自己核实。")}</p>}
               {report.grounding?.cards_capped > 0 && <p className="dropped-note"><Icon name="info" size={13} />{t("同一清单项最多保留 3 张卡，另外 {count} 张（多是收费表逐行出的卡）已去掉。", { count: report.grounding.cards_capped })}</p>}
               {report.grounding?.items_failed?.length > 0 && <p className="dropped-note"><Icon name="info" size={13} />{t("第 {items} 项没能完成检查，请对照清单自己核实。", { items: report.grounding.items_failed.join('、') })}</p>}
-              {report.grounding?.pipeline === 'per_item' && <p className="content-language-note">{t("逐项检查：{judged} 项交给模型判断，共 {calls} 次调用；风险评分按卡片类别用固定公式计算。", { judged: Object.values(report.grounding.item_verdicts || {}).filter(v => !['missing', 'not_found'].includes(v)).length, calls: report.grounding.calls })}</p>}
+              {report.grounding?.pipeline === 'per_item' && <p className="content-language-note">{t("逐项检查：{judged} 项交给模型判断，共 {calls} 次调用。", { judged: Object.values(report.grounding.item_verdicts || {}).filter(v => !['missing', 'not_found'].includes(v)).length, calls: report.grounding.calls })}</p>}
               <details className="scope-details"><summary>{t("本次法条范围与适用条件")}</summary><p>{t(report.legal_scope)}</p></details>
             </div>
           </div>
           <div className="risk-list-heading"><h3>{t("逐项核对")}<span>{t("· {count} 项提示", { count: report.cards.length })}</span></h3><span>{t("结合原文与实际情况阅读")}</span></div>
           {report.cards.length === 0 && <p className="scope-hint">{t("本次未列出风险卡片，不代表合同不存在风险。")}</p>}
-          {groupCards(report.cards).map(([tier, label, cards]) => (
-            <div key={tier || 'other'} className="risk-group">
-              {label && <h4 className="risk-group-heading">{t(label)}<span>{t("{count} 项", { count: cards.length })}</span></h4>}
+          {groupCards(report.cards).map(([category, label, cards]) => (
+            <div key={category} className="risk-group">
+              <h4 className="risk-group-heading">{t(label)}<span>{t("{count} 项", { count: cards.length })}</span></h4>
               {cards.map((card, index) => (
             <article key={index} className={`risk-card risk-${card.risk_level}${card.category ? ` category-${card.category}` : ''}`}>
               <div className="risk-card-heading"><span className="risk-badge">{t(card.category ? categoryLabels[card.category] : riskLabels[card.risk_level])}</span><h3>{card.title}</h3></div>

@@ -23,7 +23,7 @@ def stub(*outputs):
 
     def create(**kwargs):
         calls.append(kwargs | {"messages": [dict(m) for m in kwargs["messages"]]})
-        content = json.dumps({"contract_type": "lease", "risk_score": 7, "summary": "这份租约有多处需要核实。", "cards": next(replies)})
+        content = json.dumps({"contract_type": "lease", "summary": "这份租约有多处需要核实。", "cards": next(replies)})
         return SimpleNamespace(choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=content))])
 
     return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))), calls
@@ -86,16 +86,18 @@ def test_conflict_without_a_supplied_statute_is_downgraded_to_verify():
     assert by_item[3].category == "verify" and by_item[3].category_downgraded and by_item[3].legal_basis == []
 
 
-def test_cards_are_ordered_by_how_often_tenants_meet_them():
-    cards = [card(15, "risk", quote="Monthly rent is $500."),                                  # rare
+def test_cards_differing_from_the_law_come_first_then_risks_by_level():
+    cards = [card(1, "verify"),                                                                 # universal, needs checking
+             card(15, "risk", quote="Monthly rent is $500."),                                  # rare
              card(23, "risk", quote="A holdover fee of $200 per day applies."),                # common
              card(7, "risk", quote="Tenant shall pay a $10 monthly portal fee.", level="low"),  # universal
              card(3, "conflict", quote="Carpets must be professionally shampooed at Tenant's expense.", basis=["URBANA-12.5-20"]),  # universal
              card(None, "risk", quote="Landlord and tenant agree.")]                          # outside the checklist
     client, _ = stub(cards)
     result = analyze_contract(LEASE, client, jurisdiction="us_il_urbana")
-    assert [c.checklist_item for c in result.cards] == [3, 7, 23, 15, None]
-    assert [c.tier for c in result.cards] == ["universal", "universal", "common", "rare", None]
+    # Category first (differs from the law, risk, needs checking), then risk level, then how often tenants meet it.
+    assert [(c.checklist_item, c.category) for c in result.cards] == [
+        (3, "conflict"), (23, "risk"), (15, "risk"), (None, "risk"), (7, "risk"), (1, "verify")]
 
 
 @pytest.mark.parametrize("language, name", [("zh", "逾期不搬"), ("en", "Holdover")])
@@ -105,7 +107,7 @@ def test_checklist_names_follow_the_report_language(language, name):
     out = card(23, quote="A holdover fee of $200 per day applies.", title=prose[0]) | {"explanation": prose[1], "suggestion": prose[2]}
 
     def create(**kwargs):
-        content = json.dumps({"contract_type": "lease", "risk_score": 5, "summary": prose[3], "cards": [out]})
+        content = json.dumps({"contract_type": "lease", "summary": prose[3], "cards": [out]})
         return SimpleNamespace(choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=content))])
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))

@@ -16,7 +16,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import json
 import logging
-import math
 import os
 import time
 from typing import Literal
@@ -39,9 +38,6 @@ ITEM_MAX_TOKENS = 1500
 SUMMARY_MAX_TOKENS = 600
 ITEM_TIMEOUT_SECONDS = 90
 DEFAULT_CONCURRENCY = 8
-# Risk score: a fixed formula over the final cards, so the same cards always give the same score.
-CARD_WEIGHT = {"conflict": 3.0, "verify": 1.0, "missing": 1.0}
-RISK_WEIGHT = {"high": 2.0, "medium": 1.0, "low": 0.5}
 
 
 class ItemCard(BaseModel):
@@ -250,13 +246,6 @@ def missing_card(item: dict, language: OutputLanguage) -> dict:
             "suggestion": words["suggestion"]}
 
 
-def risk_score(cards) -> int:
-    """1 to 10 from card weights: 3 per conflict, 1 per verify or missing, 2/1/0.5 per high/medium/low risk.
-    Log-scaled, so a handful of serious findings already scores high and long leases do not all pin at 10 by count."""
-    points = sum(RISK_WEIGHT[card.risk_level] if card.category == "risk" else CARD_WEIGHT[card.category] for card in cards)
-    return max(1, min(10, round(2 * math.log2(1 + points))))
-
-
 def merge_duplicates(cards: list) -> tuple[list, int]:
     """The same clause raised under several items is kept once, under its strongest card."""
     groups: dict[str, list] = {}
@@ -375,7 +364,7 @@ def analyze_contract_per_item(text: str, client, *, pages: list[str] | None = No
         for title, place in outcome.segments.items():
             segment_of[(outcome.item_id, title)] = place
 
-    generated = GeneratedAnalysis(contract_type=kind, risk_score=5, summary="-",
+    generated = GeneratedAnalysis(contract_type=kind, summary="-",
                                   cards=[GeneratedRiskCard.model_validate(card) for card in cards][:MAX_CARDS])
     result = ground_analysis(generated, text, laws, model=selected_model, attempts=max((o.attempts for o in outcomes), default=1),
                              output_language=output_language, use_checklist=True, drop_unverified=True, rejected_cards=rejected_total)
@@ -388,7 +377,6 @@ def analyze_contract_per_item(text: str, client, *, pages: list[str] | None = No
         merged, client, model=selected_model, language=output_language, checklist=checklist)
     result.cards = merged
     result.summary = summary
-    result.risk_score = risk_score(merged)
     if conflict:
         result.legal_scope = "合同中的地点信息与所选地区不一致，未注入法条；请核实房产地址和地区。"
     g = result.grounding

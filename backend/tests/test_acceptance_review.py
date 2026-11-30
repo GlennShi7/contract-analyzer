@@ -14,7 +14,7 @@ def artifact():
     plan = runner.build_plan()
     item, spec = plan["inputs"][0], plan["rows"][0]
     requests = []
-    output = {"contract_type": classify_contract(item["text"]), "risk_score": 1, "summary": "合成离线测试", "cards": []}
+    output = {"contract_type": classify_contract(item["text"]), "summary": "合成离线测试", "cards": []}
     raw = json.dumps(output)
     def complete(**kwargs):
         requests.append({"row_id": spec["id"], "status": "completed", "payload": deepcopy(kwargs),

@@ -10,7 +10,7 @@ import pytest
 
 import per_item
 from analyzer import load_checklist
-from per_item import analyze_contract_per_item, risk_score
+from per_item import analyze_contract_per_item
 
 DEPOSIT = "1.4 SECURITY DEPOSIT\nThe security deposit will be forfeited and applied to cleaning charges and attorney's fees incurred by Lessor."
 LATE = "1.3 RENT\nRent is due on the first. A late fee of 5% of the entire outstanding balance is charged after five days."
@@ -152,14 +152,6 @@ def test_summary_comes_from_cards_and_falls_back_when_the_call_fails():
     assert result.summary == "One late-fee issue."
     result, _ = run({4: [problem(late)]}, summary="{not json")
     assert result.summary.startswith("The per-item review raised")
-
-
-def test_risk_score_is_a_fixed_formula():
-    c = lambda category, level="medium": SimpleNamespace(category=category, risk_level=level)
-    assert risk_score([]) == 1
-    assert risk_score([c("risk", "low")]) == 1
-    assert risk_score([c("conflict")] * 3) == round(2 * __import__("math").log2(10))
-    assert risk_score([c("conflict")] * 50) == 10
 
 
 def test_contracts_without_a_checklist_keep_the_single_call(monkeypatch):
