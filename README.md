@@ -29,7 +29,7 @@ Open `http://127.0.0.1:5174`, download and upload the supplied synthetic PDF, ch
 <details>
 <summary>View the recorded risk report and scripted Q&A</summary>
 
-Captured from the actual replay UI; the banner identifies the historical output and its limitations:
+Captured from the actual replay UI; the banner identifies the historical output and its limitations. This October 28 output predates the category labels:
 
 ![Recorded risk report in the replay UI](docs/images/demo-overview.png)
 
@@ -46,6 +46,7 @@ Scripted Q&A with exact original-text chunks:
 - Hand-written RAG: overlapping character chunks, multilingual MiniLM embeddings, persistent ChromaDB, and document-filtered top-3 retrieval.
 - Stable SHA-256 document IDs, server-side text persistence, repeat-upload replacement, and source excerpts in Q&A responses.
 - Retrieval evaluation: 56 labeled questions across three synthetic contracts, including Chinese questions about an English lease.
+- Cards labeled as differing from the cited provision, a risk, a point to check, or a missing term. There is no "illegal" label and no overall risk score.
 - API credentials loaded from a local `.env` file.
 - Curated Chinese mainland labor and tenancy statutes: 24 selected articles per group, copied from official sources with version and provenance metadata.
 - Urbana, Illinois residential lease profile: 21 municipal, 15 state, and 7 federal provisions with applicability notes and official-source metadata.
@@ -141,7 +142,7 @@ The [curated law library](backend/laws/README.md) records official URLs, version
 
 The analyzer requests [JSON output](https://api-docs.deepseek.com/guides/json_mode/) and validates its fields with Pydantic. Exact quotes and conservative whitespace matches are marked `verified`. Approximate matches remain unverified: changing a negation or number can preserve high text similarity while changing meaning. New live analyses reject a report with any unverified card quote, allow one correction from the original input, and return 502 if it still fails. Historical artifacts retain their original results. English word boundaries are preserved. Unknown law IDs are removed, and only the referenced official articles are returned to the frontend.
 
-`grounding` reports quote-verification and legal-ID membership counts before unknown references are filtered. Rates are `null` when there are no cards or references. These are structural checks, not measures of legal correctness, applicability, or risk recall. Scores are model-generated hints and are not calibrated legal-risk probabilities.
+`grounding` reports quote-verification and legal-ID membership counts before unknown references are filtered. Rates are `null` when there are no cards or references. These are structural checks, not measures of legal correctness, applicability, or risk recall. Reports carry no overall risk score.
 
 Offline tests cover parsing, invalid fields, correction limits, reference filtering, region routing, endpoint errors, and quote changes. The actual React interface was checked in headless Edge using a local mock API.
 
@@ -206,7 +207,7 @@ python -m eval.retrieval_eval
 - Scanned PDFs require OCR, which is not implemented.
 - The statute library is selective and omits many laws, local rules, judicial interpretations, and technical standards. The Urbana municipal text comes from a user-supplied official export labeled 20260417; later amendments must be checked. Its Chapter 5 technical codes are not reproduced in that export. Matching a quote or allowing a law ID does not establish that the law supports the model's explanation.
 - Live analysis checks cover three full synthetic contracts and sixteen post-error diagnostic inputs, including the October 30 repeated batch. Quote and ID checks do not measure legal correctness or risk recall; factual and interpretation errors remain.
-- The evaluation set is small and synthetic. Retrieval metrics exclude PDF extraction and LLM generation; the separate live analysis check measures only structural citation properties. Scores are not calibrated.
+- The evaluation set is small and synthetic. Retrieval metrics exclude PDF extraction and LLM generation; the separate live analysis check measures only structural citation properties.
 
 This is a development prototype, not legal advice.
 
