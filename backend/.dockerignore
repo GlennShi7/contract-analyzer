@@ -2,10 +2,14 @@
 !requirements.txt
 !requirements-cpu.txt
 !analyzer.py
+!checklist.json
 !chunker.py
 !documents.py
 !embedder.py
 !main.py
 !parser.py
+!per_item.py
+!retrieval.py
+!segmenter.py
 !laws/
 !laws/**
